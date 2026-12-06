@@ -3,9 +3,16 @@ const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const mysql = require('mysql2/promise');
 
+const mysqlUri =
+  process.env.MYSQL_URL ||
+  process.env.MYSQL_PRIVATE_URL ||
+  process.env.MYSQL_PUBLIC_URL ||
+  process.env.DATABASE_URL;
+
+const hasMysqlConfig = Boolean(mysqlUri || process.env.MYSQL_HOST || process.env.MYSQLHOST);
+
 const DB_CLIENT = (
-  process.env.DB_CLIENT ||
-  (process.env.MYSQL_URL || process.env.DATABASE_URL ? 'mysql' : 'sqlite')
+  process.env.DB_CLIENT || (hasMysqlConfig ? 'mysql' : 'sqlite')
 ).toLowerCase();
 
 let sqliteDb = null;
@@ -27,9 +34,9 @@ function createMysqlPool() {
       ? { rejectUnauthorized: process.env.MYSQL_SSL_STRICT !== 'false' }
       : undefined;
 
-  if (process.env.MYSQL_URL || process.env.DATABASE_URL) {
+  if (mysqlUri) {
     mysqlPool = mysql.createPool({
-      uri: process.env.MYSQL_URL || process.env.DATABASE_URL,
+      uri: mysqlUri,
       waitForConnections: true,
       connectionLimit: 10,
       decimalNumbers: true,
@@ -41,11 +48,11 @@ function createMysqlPool() {
   }
 
   mysqlPool = mysql.createPool({
-    host: process.env.MYSQL_HOST || 'localhost',
-    port: Number(process.env.MYSQL_PORT || 3306),
-    user: process.env.MYSQL_USER || 'root',
-    password: process.env.MYSQL_PASSWORD || '',
-    database: process.env.MYSQL_DATABASE || 'event_booking_db',
+    host: process.env.MYSQL_HOST || process.env.MYSQLHOST || 'localhost',
+    port: Number(process.env.MYSQL_PORT || process.env.MYSQLPORT || 3306),
+    user: process.env.MYSQL_USER || process.env.MYSQLUSER || 'root',
+    password: process.env.MYSQL_PASSWORD || process.env.MYSQLPASSWORD || process.env.MYSQL_ROOT_PASSWORD || '',
+    database: process.env.MYSQL_DATABASE || process.env.MYSQLDATABASE || 'event_booking_db',
     waitForConnections: true,
     connectionLimit: 10,
     decimalNumbers: true,

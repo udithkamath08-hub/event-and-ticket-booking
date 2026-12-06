@@ -18,7 +18,6 @@ USER node
 
 ENV NODE_ENV=production
 ENV PORT=3000
-ENV DB_CLIENT=sqlite
 ENV SQLITE_PATH=/app/data/eventpulse.db
 
 EXPOSE 3000
