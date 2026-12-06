@@ -1,0 +1,32 @@
+{
+  "name": "event-ticket-booking-dbms",
+  "version": "1.0.0",
+  "description": "Full-stack Event & Ticket Booking System for College DBMS Micro-Project",
+  "main": "server.js",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "check": "node --check server.js && node --check public/app.js",
+    "test": "node tests/api.test.js"
+  },
+  "keywords": [
+    "dbms",
+    "event-booking",
+    "mysql",
+    "sqlite",
+    "express",
+    "3nf",
+    "acid"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1",
+    "jsonwebtoken": "^9.0.2",
+    "mysql2": "^3.11.3"
+  }
+}

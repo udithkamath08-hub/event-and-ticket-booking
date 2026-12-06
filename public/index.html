@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EventPulse — Event & Ticket Booking System (DBMS Micro-Project)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Top Navigation -->
+  <header class="navbar">
+    <div class="container nav-inner">
+      <div class="brand" id="brandHome" role="button" tabindex="0">
+        <div class="brand-icon">EP</div>
+        <div>
+          <span class="brand-name">EventPulse</span>
+          <span class="brand-tag">3NF · ACID · Triggers</span>
+        </div>
+      </div>
+
+      <nav class="nav-links" id="navLinks">
+        <button class="nav-btn active" data-view="explore">Explore Events</button>
+        <button class="nav-btn hidden" id="navMyBookings" data-view="bookings">My Bookings</button>
+        <button class="nav-btn hidden" id="navAdmin" data-view="admin">Organizer Dashboard</button>
+      </nav>
+
+      <div class="nav-actions">
+        <button class="btn btn-ghost btn-sm" id="openVivaBtn" title="View ER Diagram, Normalization, Triggers & Live SQL View">
+          <span class="mono-dot"></span> SQL Schema &amp; Viva
+        </button>
+        <div id="authGuestControls">
+          <button class="btn btn-primary btn-sm" id="openAuthBtn">Sign In / Register</button>
+        </div>
+        <div id="authUserControls" class="user-pill hidden">
+          <div class="user-avatar" id="userAvatar">A</div>
+          <div class="user-meta">
+            <span class="user-name" id="userNameDisplay">User</span>
+            <span class="role-badge" id="userRoleDisplay">CUSTOMER</span>
+          </div>
+          <button class="btn btn-ghost btn-xs" id="logoutBtn">Logout</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- VIEW 1: EXPLORE EVENTS -->
+    <section id="viewExplore" class="view-section">
+      <div class="hero-banner">
+        <div class="hero-copy">
+          <div class="hero-eyebrow">Campus &amp; City Events · Live Inventory</div>
+          <h1>Discover &amp; Book Live Experiences</h1>
+          <p>
+            Browse tech fests, concerts, hands-on workshops, and sports championships.
+            Every booking is backed by ACID SQL transactions, real-time seat triggers, and instant e-ticket passes.
+          </p>
+        </div>
+        <div class="hero-stats" id="heroStats">
+          <div class="stat-box">
+            <strong id="statEventsCount">-</strong>
+            <span>Upcoming Events</span>
+          </div>
+          <div class="stat-box">
+            <strong id="statCitiesCount">-</strong>
+            <span>Host Cities</span>
+          </div>
+          <div class="stat-box">
+            <strong id="statSeatsCount">-</strong>
+            <span>Seats Available</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Filters -->
+      <div class="filter-panel card">
+        <div class="filter-row">
+          <div class="search-wrap">
+            <input type="text" id="filterSearch" placeholder="Search events, venues, or cities..." />
+          </div>
+          <select id="filterCity">
+            <option value="ALL">All Cities</option>
+          </select>
+          <input type="date" id="filterDateFrom" title="From Date" />
+          <input type="date" id="filterDateTo" title="To Date" />
+          <select id="filterStatus">
+            <option value="UPCOMING">Upcoming Only</option>
+            <option value="ALL">All Statuses</option>
+            <option value="COMPLETED">Past / Completed</option>
+            <option value="CANCELLED">Cancelled</option>
+          </select>
+          <button class="btn btn-ghost btn-sm" id="resetFiltersBtn">Reset</button>
+        </div>
+        <div class="category-pills" id="categoryPills">
+          <button class="pill active" data-cat="ALL">All Categories</button>
+          <button class="pill" data-cat="Tech Fest">Tech Fest</button>
+          <button class="pill" data-cat="Concert">Concert</button>
+          <button class="pill" data-cat="Workshop">Workshop</button>
+          <button class="pill" data-cat="Sports">Sports</button>
+          <button class="pill" data-cat="Conference">Conference</button>
+          <button class="pill" data-cat="Cultural">Cultural</button>
+        </div>
+      </div>
+
+      <!-- Events Grid -->
+      <div id="eventsGrid" class="events-grid"></div>
+    </section>
+
+    <!-- VIEW 2: MY BOOKINGS -->
+    <section id="viewBookings" class="view-section hidden">
+      <div class="section-header">
+        <div>
+          <h2>My Bookings &amp; E-Tickets</h2>
+          <p class="muted">View your confirmed passes, past attendance, or cancel bookings to automatically restore seats and trigger refunds.</p>
+        </div>
+        <div class="tabs-inline" id="bookingFilterTabs">
+          <button class="tab-chip active" data-bfilter="ALL">All</button>
+          <button class="tab-chip" data-bfilter="UPCOMING">Upcoming</button>
+          <button class="tab-chip" data-bfilter="PAST">Past</button>
+          <button class="tab-chip" data-bfilter="CANCELLED">Cancelled</button>
+        </div>
+      </div>
+      <div id="myBookingsList" class="bookings-list"></div>
+    </section>
+
+    <!-- VIEW 3: ADMIN / ORGANIZER DASHBOARD -->
+    <section id="viewAdmin" class="view-section hidden">
+      <div class="section-header">
+        <div>
+          <h2>Organizer Dashboard</h2>
+          <p class="muted">Real-time metrics queried from SQL View <code>event_revenue_summary</code>.</p>
+        </div>
+        <div class="action-group">
+          <button class="btn btn-ghost btn-sm" id="refreshAdminBtn">Refresh Data</button>
+          <button class="btn btn-secondary btn-sm" id="openVenueModalBtn">+ Add Venue</button>
+          <button class="btn btn-primary btn-sm" id="openCreateEventBtn">+ Create Event</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="adminKpis"></div>
+
+      <div class="card table-card">
+        <div class="card-header-row">
+          <h3>Events, Capacity &amp; Revenue Breakdown</h3>
+          <span class="badge badge-info">Source: VIEW event_revenue_summary</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Event</th>
+                <th>Venue &amp; City</th>
+                <th>Date</th>
+                <th>Status</th>
+                <th>Sold / Capacity</th>
+                <th>Net Revenue</th>
+                <th>Refunded</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="adminEventsTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: AUTH (LOGIN / REGISTER) -->
+  <div class="modal-backdrop hidden" id="authModal">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3 id="authModalTitle">Sign In to EventPulse</h3>
+        <button class="close-btn" data-close="authModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="auth-tabs">
+          <button class="auth-tab active" data-authtab="login">Sign In</button>
+          <button class="auth-tab" data-authtab="register">Create Account</button>
+        </div>
+
+        <form id="loginForm" class="stack-form">
+          <div class="demo-box">
+            <span class="demo-label">Quick Demo Accounts (for Viva):</span>
+            <div class="demo-btns">
+              <button type="button" class="btn btn-xs btn-secondary" id="fillCustomerDemo">Fill Customer Demo</button>
+              <button type="button" class="btn btn-xs btn-secondary" id="fillAdminDemo">Fill Admin Demo</button>
+            </div>
+          </div>
+          <label>
+            Email Address
+            <input type="email" id="loginEmail" required placeholder="student@eventpulse.edu" />
+          </label>
+          <label>
+            Password
+            <input type="password" id="loginPassword" required placeholder="Enter password" />
+          </label>
+          <button type="submit" class="btn btn-primary full-width">Sign In</button>
+        </form>
+
+        <form id="registerForm" class="stack-form hidden">
+          <label>
+            Full Name
+            <input type="text" id="regName" required placeholder="Priya Verma" />
+          </label>
+          <label>
+            Email Address
+            <input type="email" id="regEmail" required placeholder="priya@college.edu" />
+          </label>
+          <label>
+            Phone Number
+            <input type="tel" id="regPhone" placeholder="+91-98765-43210" />
+          </label>
+          <label>
+            Password (min 6 characters)
+            <input type="password" id="regPassword" required minlength="6" placeholder="Create a strong password" />
+          </label>
+          <button type="submit" class="btn btn-primary full-width">Create Customer Account</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EVENT DETAILS & BOOKING CHECKOUT -->
+  <div class="modal-backdrop hidden" id="eventDetailModal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <span class="badge" id="detailCategoryBadge">Category</span>
+          <h3 id="detailTitle">Event Title</h3>
+        </div>
+        <button class="close-btn" data-close="eventDetailModal">&times;</button>
+      </div>
+      <div class="modal-body detail-grid">
+        <div class="detail-left">
+          <div class="detail-banner" id="detailBanner">
+            <div class="detail-date-chip" id="detailDate"></div>
+          </div>
+          <p class="detail-desc" id="detailDescription"></p>
+          <div class="info-list">
+            <div class="info-item">
+              <span class="info-label">Venue</span>
+              <strong id="detailVenue"></strong>
+            </div>
+            <div class="info-item">
+              <span class="info-label">Address</span>
+              <span id="detailAddress"></span>
+            </div>
+            <div class="info-item">
+              <span class="info-label">Organizer</span>
+              <span id="detailOrganizer"></span>
+            </div>
+            <div class="info-item">
+              <span class="info-label">Status</span>
+              <span id="detailStatus"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="detail-right">
+          <h4>1. Select Ticket Tiers</h4>
+          <div id="detailTiersList" class="tiers-list"></div>
+
+          <div id="checkoutSection" class="checkout-box">
+            <h4>2. Simulated Payment</h4>
+            <div class="payment-methods" id="paymentMethods">
+              <label class="pay-option active">
+                <input type="radio" name="payMethod" value="UPI" checked />
+                <span>UPI</span>
+              </label>
+              <label class="pay-option">
+                <input type="radio" name="payMethod" value="CARD" />
+                <span>Card</span>
+              </label>
+              <label class="pay-option">
+                <input type="radio" name="payMethod" value="NETBANKING" />
+                <span>NetBanking</span>
+              </label>
+            </div>
+            <div id="paymentInputWrap" class="payment-input-wrap">
+              <input type="text" id="paymentDetailInput" value="student@okaxis" placeholder="Enter UPI ID (e.g. name@okaxis)" />
+            </div>
+
+            <div class="checkout-summary">
+              <div class="summary-row">
+                <span>Selected Tickets</span>
+                <strong id="checkoutCount">0</strong>
+              </div>
+              <div class="summary-row total">
+                <span>Total Amount</span>
+                <strong id="checkoutTotal">&#8377;0.00</strong>
+              </div>
+            </div>
+
+            <div class="acid-note">
+              ACID Protected: Executes <code>BEGIN</code> &rarr; lock row &rarr; <code>INSERT</code> (fires seat decrement trigger) &rarr; <code>COMMIT</code>.
+            </div>
+
+            <button class="btn btn-primary full-width" id="confirmBookingBtn" disabled>
+              Select Tickets to Continue
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: E-TICKET PASS -->
+  <div class="modal-backdrop hidden" id="ticketModal">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <h3>Official E-Ticket Pass</h3>
+        <button class="close-btn" data-close="ticketModal">&times;</button>
+      </div>
+      <div class="modal-body" id="ticketModalBody"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATE / EDIT EVENT (ADMIN) -->
+  <div class="modal-backdrop hidden" id="adminEventModal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 id="adminEventModalTitle">Create New Event</h3>
+        <button class="close-btn" data-close="adminEventModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="adminEventForm" class="stack-form">
+          <input type="hidden" id="adminEventId" />
+          <div class="form-grid-2">
+            <label>
+              Event Title
+              <input type="text" id="adminEvTitle" required placeholder="e.g., Cloud Native Hackathon 2027" />
+            </label>
+            <label>
+              Category
+              <select id="adminEvCategory" required>
+                <option value="Tech Fest">Tech Fest</option>
+                <option value="Concert">Concert</option>
+                <option value="Workshop">Workshop</option>
+                <option value="Sports">Sports</option>
+                <option value="Conference">Conference</option>
+                <option value="Cultural">Cultural</option>
+              </select>
+            </label>
+          </div>
+
+          <label>
+            Description
+            <textarea id="adminEvDesc" rows="3" required placeholder="Describe agenda, speakers, and highlights..."></textarea>
+          </label>
+
+          <div class="form-grid-3">
+            <label>
+              Venue
+              <select id="adminEvVenue" required></select>
+            </label>
+            <label>
+              Event Date &amp; Time
+              <input type="datetime-local" id="adminEvDate" required />
+            </label>
+            <label>
+              Card Theme
+              <select id="adminEvTheme">
+                <option value="indigo">Indigo</option>
+                <option value="rose">Rose</option>
+                <option value="emerald">Emerald</option>
+                <option value="amber">Amber</option>
+                <option value="cyan">Cyan</option>
+                <option value="violet">Violet</option>
+              </select>
+            </label>
+          </div>
+
+          <div id="adminStatusRow" class="hidden">
+            <label>
+              Event Status
+              <select id="adminEvStatus">
+                <option value="UPCOMING">UPCOMING</option>
+                <option value="ONGOING">ONGOING</option>
+                <option value="COMPLETED">COMPLETED</option>
+                <option value="CANCELLED">CANCELLED</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="tiers-builder">
+            <div class="tiers-builder-head">
+              <h4>Ticket Tiers &amp; Capacity</h4>
+              <button type="button" class="btn btn-xs btn-secondary" id="addTierRowBtn">+ Add Tier</button>
+            </div>
+            <div id="adminTiersContainer" class="admin-tiers-list"></div>
+          </div>
+
+          <div class="modal-footer-actions">
+            <button type="button" class="btn btn-ghost" data-close="adminEventModal">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="saveEventBtn">Save Event</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD VENUE (ADMIN) -->
+  <div class="modal-backdrop hidden" id="venueModal">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3>Add New Venue</h3>
+        <button class="close-btn" data-close="venueModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <form id="venueForm" class="stack-form">
+          <label>Venue Name <input type="text" id="vName" required placeholder="Central Auditorium" /></label>
+          <label>Address <input type="text" id="vAddress" required placeholder="MG Road, Block B" /></label>
+          <div class="form-grid-2">
+            <label>City <input type="text" id="vCity" required placeholder="Mumbai" /></label>
+            <label>State <input type="text" id="vState" required placeholder="Maharashtra" /></label>
+          </div>
+          <label>Max Capacity <input type="number" id="vCap" min="10" required placeholder="500" /></label>
+          <button type="submit" class="btn btn-primary full-width">Create Venue</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EVENT ATTENDEES (ADMIN) -->
+  <div class="modal-backdrop hidden" id="attendeesModal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <span class="badge badge-info">Attendee Roster</span>
+          <h3 id="attendeesModalTitle">Attendees</h3>
+        </div>
+        <button class="close-btn" data-close="attendeesModal">&times;</button>
+      </div>
+      <div class="modal-body" id="attendeesModalBody"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: SQL SCHEMA & DBMS VIVA HELPER -->
+  <div class="modal-backdrop hidden" id="vivaModal">
+    <div class="modal modal-xl">
+      <div class="modal-header">
+        <div>
+          <span class="badge badge-info">DBMS Micro-Project Presentation</span>
+          <h3>SQL Schema, 3NF Normalization, Triggers &amp; Live View</h3>
+        </div>
+        <button class="close-btn" data-close="vivaModal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="viva-tabs" id="vivaTabs">
+          <button class="viva-tab active" data-vivatab="er">ER &amp; 3NF Normalization</button>
+          <button class="viva-tab" data-vivatab="triggers">Constraints &amp; Triggers</button>
+          <button class="viva-tab" data-vivatab="acid">ACID Transactions</button>
+          <button class="viva-tab" data-vivatab="liveview">Live SQL View Output</button>
+        </div>
+
+        <div id="vivaPanel-er" class="viva-panel">
+          <div class="er-diagram">
+            <div class="er-box">
+              <strong>users</strong>
+              <span><u>user_id</u> (PK)</span>
+              <span>email (UNIQUE)</span>
+              <span>role (CHECK)</span>
+            </div>
+            <div class="er-arrow">1 : N &rarr;</div>
+            <div class="er-box">
+              <strong>events</strong>
+              <span><u>event_id</u> (PK)</span>
+              <span>organizer_id (FK)</span>
+              <span>venue_id (FK)</span>
+              <span>category, status</span>
+            </div>
+            <div class="er-arrow">&larr; N : 1</div>
+            <div class="er-box">
+              <strong>venues</strong>
+              <span><u>venue_id</u> (PK)</span>
+              <span>venue_name, city</span>
+              <span>max_capacity &gt; 0</span>
+            </div>
+          </div>
+          <div class="er-diagram" style="margin-top: 14px;">
+            <div class="er-box">
+              <strong>ticket_tiers</strong>
+              <span><u>tier_id</u> (PK)</span>
+              <span>event_id (FK CASCADE)</span>
+              <span>available_seats &ge; 0</span>
+            </div>
+            <div class="er-arrow">1 : N &rarr;</div>
+            <div class="er-box">
+              <strong>booking_items</strong>
+              <span><u>item_id</u> (PK)</span>
+              <span>booking_id, tier_id (FK)</span>
+              <span>ticket_code (UNIQUE)</span>
+            </div>
+            <div class="er-arrow">&larr; N : 1</div>
+            <div class="er-box">
+              <strong>bookings</strong>
+              <span><u>booking_id</u> (PK)</span>
+              <span>booking_code (UNIQUE)</span>
+              <span>status (CONFIRMED/CANCELLED)</span>
+            </div>
+            <div class="er-arrow">1 : 1 &rarr;</div>
+            <div class="er-box">
+              <strong>payments</strong>
+              <span><u>payment_id</u> (PK)</span>
+              <span>booking_id (FK UNIQUE)</span>
+              <span>transaction_ref (UNIQUE)</span>
+            </div>
+          </div>
+
+          <div class="viva-cards">
+            <div class="viva-card">
+              <h4>1NF (First Normal Form)</h4>
+              <p>All attributes are atomic and indivisible. Multi-tier purchases are split into rows in <code>booking_items</code> rather than storing comma-separated tier IDs in <code>bookings</code>.</p>
+            </div>
+            <div class="viva-card">
+              <h4>2NF (Second Normal Form)</h4>
+              <p>Every table uses a single-column surrogate primary key (<code>user_id</code>, <code>event_id</code>, <code>tier_id</code>, etc.), eliminating partial functional dependencies.</p>
+            </div>
+            <div class="viva-card">
+              <h4>3NF (Third Normal Form)</h4>
+              <p>Transitive dependencies are removed: venue details (<code>city</code>, <code>address</code>) live in <code>venues</code> instead of <code>events</code>; payment metadata lives in <code>payments</code>; tier inventory lives in <code>ticket_tiers</code>.</p>
+            </div>
+          </div>
+        </div>
+
+        <div id="vivaPanel-triggers" class="viva-panel hidden">
+          <div class="viva-cards" style="grid-template-columns: 1fr;">
+            <div class="viva-card">
+              <h4>Integrity Constraints Implemented</h4>
+              <p><code>PRIMARY KEY</code>, <code>FOREIGN KEY ... ON DELETE CASCADE</code>, <code>UNIQUE</code> (<code>users.email</code>, <code>bookings.booking_code</code>, <code>booking_items.ticket_code</code>, <code>payments.transaction_ref</code>), and <code>CHECK</code> (<code>available_seats &gt;= 0 AND available_seats &lt;= total_seats</code>, <code>price &gt;= 0</code>, <code>quantity &gt; 0</code>).</p>
+            </div>
+          </div>
+          <pre class="code-block"><code>-- Trigger 1: Automatically decrement seat inventory on insert into booking_items
+CREATE TRIGGER trg_booking_items_after_insert
+AFTER INSERT ON booking_items
+FOR EACH ROW
+BEGIN
+    UPDATE ticket_tiers
+    SET available_seats = available_seats - NEW.quantity
+    WHERE tier_id = NEW.tier_id;
+END;
+
+-- Trigger 2: Automatically restore seats &amp; mark payment REFUNDED on cancellation
+CREATE TRIGGER trg_bookings_after_update_cancel
+AFTER UPDATE ON bookings
+FOR EACH ROW
+BEGIN
+    IF OLD.status &lt;&gt; 'CANCELLED' AND NEW.status = 'CANCELLED' THEN
+        UPDATE ticket_tiers tt
+        INNER JOIN booking_items bi ON bi.tier_id = tt.tier_id
+        SET tt.available_seats = tt.available_seats + bi.quantity
+        WHERE bi.booking_id = NEW.booking_id;
+
+        UPDATE payments
+        SET payment_status = 'REFUNDED', refunded_at = CURRENT_TIMESTAMP
+        WHERE booking_id = NEW.booking_id AND payment_status = 'SUCCESS';
+    END IF;
+END;</code></pre>
+        </div>
+
+        <div id="vivaPanel-acid" class="viva-panel hidden">
+          <div class="viva-cards" style="grid-template-columns: 1fr 1fr;">
+            <div class="viva-card">
+              <h4>Atomicity &amp; Consistency</h4>
+              <p>A booking touches <code>bookings</code>, <code>booking_items</code>, <code>ticket_tiers</code> (via trigger), and <code>payments</code>. If any step fails (e.g., <code>CHECK (available_seats &gt;= 0)</code> violation), <code>ROLLBACK</code> reverts all writes.</p>
+            </div>
+            <div class="viva-card">
+              <h4>Isolation &amp; Durability</h4>
+              <p>Concurrent checkouts lock target rows via <code>SELECT ... FOR UPDATE</code> (MySQL InnoDB) or <code>BEGIN IMMEDIATE</code> (SQLite), preventing lost updates and overbooking when the last seat is claimed.</p>
+            </div>
+          </div>
+          <pre class="code-block"><code>START TRANSACTION;
+
+SELECT tt.price, tt.available_seats
+FROM ticket_tiers tt
+WHERE tt.tier_id = ? AND tt.event_id = ?
+FOR UPDATE; -- Row-level lock prevents race condition
+
+-- Abort &amp; ROLLBACK if available_seats &lt; requested quantity
+INSERT INTO bookings (booking_code, user_id, event_id, total_amount, status) VALUES (...);
+INSERT INTO booking_items (booking_id, tier_id, quantity, unit_price, subtotal, ticket_code) VALUES (...);
+-- ^ Fires trg_booking_items_after_insert automatically
+INSERT INTO payments (booking_id, payment_method, amount, payment_status, transaction_ref) VALUES (...);
+
+COMMIT;</code></pre>
+        </div>
+
+        <div id="vivaPanel-liveview" class="viva-panel hidden">
+          <div class="live-counts-bar" id="vivaLiveCounts">Loading live database counts...</div>
+          <pre class="code-block"><code>SELECT * FROM event_revenue_summary ORDER BY event_date ASC;</code></pre>
+          <div class="table-wrap" style="margin-top: 12px;">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>Event</th>
+                  <th>City</th>
+                  <th>Status</th>
+                  <th>Sold / Cap</th>
+                  <th>Confirmed</th>
+                  <th>Cancelled</th>
+                  <th>Revenue</th>
+                  <th>Refunded</th>
+                </tr>
+              </thead>
+              <tbody id="vivaLiveViewBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

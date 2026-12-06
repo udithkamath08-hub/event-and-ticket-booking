@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: eventpulse-booking-system
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DB_CLIENT
+        value: sqlite
+      - key: SQLITE_PATH
+        value: /app/data/eventpulse.db
+      - key: JWT_SECRET
+        generateValue: true
