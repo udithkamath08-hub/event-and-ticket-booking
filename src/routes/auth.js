@@ -38,7 +38,7 @@ router.post('/register', async (req, res) => {
 
     return res.status(201).json({ user, token });
   } catch (err) {
-    if (String(err.message).toLowerCase().includes('unique')) {
+    if (err.code === 'ER_DUP_ENTRY' || String(err.message).toLowerCase().includes('unique')) {
       return res.status(409).json({ error: 'An account with this email already exists.' });
     }
     console.error('Register error:', err);

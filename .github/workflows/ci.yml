@@ -7,7 +7,7 @@ on:
     branches: [main, master]
 
 jobs:
-  test:
+  test-sqlite:
     runs-on: ubuntu-latest
 
     steps:
@@ -26,5 +26,50 @@ jobs:
       - name: Syntax check
         run: npm run check
 
-      - name: Run DBMS & API integration tests
+      - name: Run DBMS & API tests (SQLite)
         run: npm test
+
+  test-mysql:
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root_test_password
+          MYSQL_DATABASE: event_booking_db
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -u root -proot_test_password"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run DBMS & API tests (MySQL 8.0 auto-init)
+        env:
+          DB_CLIENT: mysql
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_PORT: 3306
+          MYSQL_USER: root
+          MYSQL_PASSWORD: root_test_password
+          MYSQL_DATABASE: event_booking_db
+        run: npm test
+
+      - name: Verify standalone schema.sql loads cleanly in MySQL 8.0
+        run: |
+          sudo apt-get update && sudo apt-get install -y mysql-client
+          mysql -h 127.0.0.1 -P 3306 -u root -proot_test_password < schema.sql

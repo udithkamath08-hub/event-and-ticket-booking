@@ -107,6 +107,208 @@ async function seedIfEmpty() {
   });
 }
 
+async function ensureMysqlSchema() {
+  const existing = await db.queryOne(
+    `SELECT COUNT(*) AS cnt
+     FROM information_schema.tables
+     WHERE table_schema = DATABASE() AND table_name = 'users'`
+  );
+  if (existing && Number(existing.cnt) > 0) {
+    return;
+  }
+
+  const statements = [
+    `CREATE TABLE IF NOT EXISTS users (
+      user_id       INT AUTO_INCREMENT PRIMARY KEY,
+      full_name     VARCHAR(120) NOT NULL,
+      email         VARCHAR(160) NOT NULL,
+      password_hash VARCHAR(255) NOT NULL,
+      phone         VARCHAR(20)  NULL,
+      role          VARCHAR(20)  NOT NULL DEFAULT 'CUSTOMER',
+      created_at    TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT uq_users_email UNIQUE (email),
+      CONSTRAINT chk_users_role CHECK (role IN ('CUSTOMER', 'ADMIN'))
+    ) ENGINE=InnoDB`,
+
+    `CREATE TABLE IF NOT EXISTS venues (
+      venue_id     INT AUTO_INCREMENT PRIMARY KEY,
+      venue_name   VARCHAR(160) NOT NULL,
+      address      VARCHAR(255) NOT NULL,
+      city         VARCHAR(100) NOT NULL,
+      state        VARCHAR(100) NOT NULL,
+      max_capacity INT          NOT NULL,
+      created_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT uq_venue_name_city UNIQUE (venue_name, city),
+      CONSTRAINT chk_venues_capacity CHECK (max_capacity > 0)
+    ) ENGINE=InnoDB`,
+
+    `CREATE TABLE IF NOT EXISTS events (
+      event_id     INT AUTO_INCREMENT PRIMARY KEY,
+      organizer_id INT          NOT NULL,
+      venue_id     INT          NOT NULL,
+      title        VARCHAR(180) NOT NULL,
+      description  TEXT         NOT NULL,
+      category     VARCHAR(40)  NOT NULL,
+      event_date   DATETIME     NOT NULL,
+      banner_theme VARCHAR(40)  NOT NULL DEFAULT 'indigo',
+      status       VARCHAR(20)  NOT NULL DEFAULT 'UPCOMING',
+      created_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_events_category (category),
+      INDEX idx_events_date (event_date),
+      INDEX idx_events_venue (venue_id),
+      CONSTRAINT fk_events_organizer FOREIGN KEY (organizer_id) REFERENCES users(user_id) ON DELETE CASCADE,
+      CONSTRAINT fk_events_venue FOREIGN KEY (venue_id) REFERENCES venues(venue_id) ON DELETE CASCADE,
+      CONSTRAINT chk_events_category CHECK (category IN ('Concert', 'Workshop', 'Tech Fest', 'Sports', 'Conference', 'Cultural')),
+      CONSTRAINT chk_events_status CHECK (status IN ('UPCOMING', 'ONGOING', 'COMPLETED', 'CANCELLED'))
+    ) ENGINE=InnoDB`,
+
+    `CREATE TABLE IF NOT EXISTS ticket_tiers (
+      tier_id         INT AUTO_INCREMENT PRIMARY KEY,
+      event_id        INT            NOT NULL,
+      tier_name       VARCHAR(80)    NOT NULL,
+      price           DECIMAL(10, 2) NOT NULL,
+      total_seats     INT            NOT NULL,
+      available_seats INT            NOT NULL,
+      INDEX idx_tiers_event (event_id),
+      CONSTRAINT fk_tiers_event FOREIGN KEY (event_id) REFERENCES events(event_id) ON DELETE CASCADE,
+      CONSTRAINT uq_event_tier_name UNIQUE (event_id, tier_name),
+      CONSTRAINT chk_tier_price CHECK (price >= 0),
+      CONSTRAINT chk_tier_total_seats CHECK (total_seats > 0),
+      CONSTRAINT chk_tier_available_seats CHECK (available_seats >= 0 AND available_seats <= total_seats)
+    ) ENGINE=InnoDB`,
+
+    `CREATE TABLE IF NOT EXISTS bookings (
+      booking_id   INT AUTO_INCREMENT PRIMARY KEY,
+      booking_code VARCHAR(32)    NOT NULL,
+      user_id      INT            NOT NULL,
+      event_id     INT            NOT NULL,
+      total_amount DECIMAL(10, 2) NOT NULL,
+      status       VARCHAR(20)    NOT NULL DEFAULT 'CONFIRMED',
+      booked_at    TIMESTAMP      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      cancelled_at TIMESTAMP      NULL DEFAULT NULL,
+      INDEX idx_bookings_user (user_id),
+      INDEX idx_bookings_event (event_id),
+      CONSTRAINT uq_bookings_code UNIQUE (booking_code),
+      CONSTRAINT fk_bookings_user FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+      CONSTRAINT fk_bookings_event FOREIGN KEY (event_id) REFERENCES events(event_id) ON DELETE CASCADE,
+      CONSTRAINT chk_booking_total CHECK (total_amount >= 0),
+      CONSTRAINT chk_booking_status CHECK (status IN ('CONFIRMED', 'CANCELLED'))
+    ) ENGINE=InnoDB`,
+
+    `CREATE TABLE IF NOT EXISTS booking_items (
+      item_id     INT AUTO_INCREMENT PRIMARY KEY,
+      booking_id  INT            NOT NULL,
+      tier_id     INT            NOT NULL,
+      quantity    INT            NOT NULL,
+      unit_price  DECIMAL(10, 2) NOT NULL,
+      subtotal    DECIMAL(10, 2) NOT NULL,
+      ticket_code VARCHAR(40)    NOT NULL,
+      INDEX idx_items_booking (booking_id),
+      INDEX idx_items_tier (tier_id),
+      CONSTRAINT uq_booking_items_ticket_code UNIQUE (ticket_code),
+      CONSTRAINT fk_items_booking FOREIGN KEY (booking_id) REFERENCES bookings(booking_id) ON DELETE CASCADE,
+      CONSTRAINT fk_items_tier FOREIGN KEY (tier_id) REFERENCES ticket_tiers(tier_id) ON DELETE CASCADE,
+      CONSTRAINT chk_item_quantity CHECK (quantity > 0),
+      CONSTRAINT chk_item_unit_price CHECK (unit_price >= 0),
+      CONSTRAINT chk_item_subtotal CHECK (subtotal >= 0)
+    ) ENGINE=InnoDB`,
+
+    `CREATE TABLE IF NOT EXISTS payments (
+      payment_id      INT AUTO_INCREMENT PRIMARY KEY,
+      booking_id      INT            NOT NULL,
+      payment_method  VARCHAR(20)    NOT NULL,
+      payment_details VARCHAR(120)   NULL,
+      amount          DECIMAL(10, 2) NOT NULL,
+      payment_status  VARCHAR(20)    NOT NULL DEFAULT 'SUCCESS',
+      transaction_ref VARCHAR(48)    NOT NULL,
+      paid_at         TIMESTAMP      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      refunded_at     TIMESTAMP      NULL DEFAULT NULL,
+      CONSTRAINT uq_payments_booking UNIQUE (booking_id),
+      CONSTRAINT uq_payments_tx_ref UNIQUE (transaction_ref),
+      CONSTRAINT fk_payments_booking FOREIGN KEY (booking_id) REFERENCES bookings(booking_id) ON DELETE CASCADE,
+      CONSTRAINT chk_payment_method CHECK (payment_method IN ('UPI', 'CARD', 'NETBANKING')),
+      CONSTRAINT chk_payment_amount CHECK (amount >= 0),
+      CONSTRAINT chk_payment_status CHECK (payment_status IN ('SUCCESS', 'FAILED', 'REFUNDED'))
+    ) ENGINE=InnoDB`,
+
+    `DROP TRIGGER IF EXISTS trg_booking_items_after_insert`,
+    `CREATE TRIGGER trg_booking_items_after_insert
+     AFTER INSERT ON booking_items
+     FOR EACH ROW
+     BEGIN
+       UPDATE ticket_tiers
+       SET available_seats = available_seats - NEW.quantity
+       WHERE tier_id = NEW.tier_id;
+     END`,
+
+    `DROP TRIGGER IF EXISTS trg_bookings_after_update_cancel`,
+    `CREATE TRIGGER trg_bookings_after_update_cancel
+     AFTER UPDATE ON bookings
+     FOR EACH ROW
+     BEGIN
+       IF OLD.status <> 'CANCELLED' AND NEW.status = 'CANCELLED' THEN
+         UPDATE ticket_tiers tt
+         INNER JOIN booking_items bi ON bi.tier_id = tt.tier_id
+         SET tt.available_seats = tt.available_seats + bi.quantity
+         WHERE bi.booking_id = NEW.booking_id;
+
+         UPDATE payments
+         SET payment_status = 'REFUNDED',
+             refunded_at    = CURRENT_TIMESTAMP
+         WHERE booking_id = NEW.booking_id
+           AND payment_status = 'SUCCESS';
+       END IF;
+     END`,
+
+    `CREATE OR REPLACE VIEW event_revenue_summary AS
+     SELECT
+       e.event_id,
+       e.title,
+       e.category,
+       e.event_date,
+       e.status AS event_status,
+       v.venue_name,
+       v.city,
+       COALESCE(t.total_capacity, 0)      AS total_capacity,
+       COALESCE(t.remaining_capacity, 0)  AS remaining_capacity,
+       COALESCE(s.tickets_sold, 0)        AS tickets_sold,
+       COALESCE(b.confirmed_bookings, 0)  AS confirmed_bookings,
+       COALESCE(b.cancelled_bookings, 0)  AS cancelled_bookings,
+       COALESCE(b.total_revenue, 0.00)    AS total_revenue,
+       COALESCE(b.refunded_amount, 0.00)  AS refunded_amount
+     FROM events e
+     INNER JOIN venues v ON v.venue_id = e.venue_id
+     LEFT JOIN (
+       SELECT event_id, SUM(total_seats) AS total_capacity, SUM(available_seats) AS remaining_capacity
+       FROM ticket_tiers
+       GROUP BY event_id
+     ) t ON t.event_id = e.event_id
+     LEFT JOIN (
+       SELECT
+         bk.event_id,
+         COUNT(CASE WHEN bk.status = 'CONFIRMED' THEN 1 END) AS confirmed_bookings,
+         COUNT(CASE WHEN bk.status = 'CANCELLED' THEN 1 END) AS cancelled_bookings,
+         SUM(CASE WHEN bk.status = 'CONFIRMED' THEN bk.total_amount ELSE 0 END) AS total_revenue,
+         SUM(CASE WHEN p.payment_status = 'REFUNDED' THEN p.amount ELSE 0 END) AS refunded_amount
+       FROM bookings bk
+       LEFT JOIN payments p ON p.booking_id = bk.booking_id
+       GROUP BY bk.event_id
+     ) b ON b.event_id = e.event_id
+     LEFT JOIN (
+       SELECT
+         bk.event_id,
+         SUM(CASE WHEN bk.status = 'CONFIRMED' THEN bi.quantity ELSE 0 END) AS tickets_sold
+       FROM bookings bk
+       INNER JOIN booking_items bi ON bi.booking_id = bk.booking_id
+       GROUP BY bk.event_id
+     ) s ON s.event_id = e.event_id`
+  ];
+
+  for (const stmt of statements) {
+    await db.rawQuery(stmt);
+  }
+}
+
 async function initDatabase() {
   const { type, client } = db.getClient();
   if (type === 'sqlite') {
@@ -115,8 +317,8 @@ async function initDatabase() {
     client.exec(ddl);
     await seedIfEmpty();
   } else {
-    // In MySQL mode, verify connection and seed if tables exist and are empty
     await db.query('SELECT 1');
+    await ensureMysqlSchema();
     await seedIfEmpty();
   }
 }

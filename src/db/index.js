@@ -3,7 +3,10 @@ const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 const mysql = require('mysql2/promise');
 
-const DB_CLIENT = (process.env.DB_CLIENT || 'sqlite').toLowerCase();
+const DB_CLIENT = (
+  process.env.DB_CLIENT ||
+  (process.env.MYSQL_URL || process.env.DATABASE_URL ? 'mysql' : 'sqlite')
+).toLowerCase();
 
 let sqliteDb = null;
 let mysqlPool = null;
@@ -30,6 +33,7 @@ function createMysqlPool() {
       waitForConnections: true,
       connectionLimit: 10,
       decimalNumbers: true,
+      dateStrings: true,
       multipleStatements: true,
       ...(ssl ? { ssl } : {})
     });
@@ -45,6 +49,7 @@ function createMysqlPool() {
     waitForConnections: true,
     connectionLimit: 10,
     decimalNumbers: true,
+    dateStrings: true,
     multipleStatements: true,
     ...(ssl ? { ssl } : {})
   });
@@ -178,11 +183,21 @@ async function withTransaction(fn) {
   }
 }
 
+async function rawQuery(sql) {
+  const { type, client } = getClient();
+  if (type === 'mysql') {
+    const [result] = await client.query(sql);
+    return result;
+  }
+  return client.exec(sql);
+}
+
 module.exports = {
   DB_CLIENT,
   isMysql: DB_CLIENT === 'mysql',
   getClient,
   closeDatabase,
+  rawQuery,
   query,
   queryOne,
   execute,

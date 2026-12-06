@@ -2,11 +2,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-// Use an isolated test database so local dev data stays clean
+// Default to an isolated SQLite test database unless DB_CLIENT=mysql is explicitly set
+const isMysqlTest = (process.env.DB_CLIENT || '').toLowerCase() === 'mysql';
 const testDbPath = path.join(__dirname, '..', 'data', 'test-eventpulse.db');
-if (fs.existsSync(testDbPath)) fs.unlinkSync(testDbPath);
-process.env.DB_CLIENT = 'sqlite';
-process.env.SQLITE_PATH = testDbPath;
+if (!isMysqlTest) {
+  if (fs.existsSync(testDbPath)) fs.unlinkSync(testDbPath);
+  process.env.DB_CLIENT = 'sqlite';
+  process.env.SQLITE_PATH = testDbPath;
+}
 
 const { startServer } = require('../server');
 const db = require('../src/db');
@@ -40,9 +43,9 @@ async function runTests() {
     assert.equal(overview.body.tableCounts.events_count, 6);
     // Seed booking #5 was cancelled in init.js, proving AFTER UPDATE trigger restored VIP seat 100 -> 99 (from bk #1)
     const ev1Summary = overview.body.eventRevenueSummary.find((r) => r.event_id === 1);
-    assert.equal(ev1Summary.tickets_sold, 2);
-    assert.equal(ev1Summary.cancelled_bookings, 1);
-    assert.equal(ev1Summary.refunded_amount, 999);
+    assert.equal(Number(ev1Summary.tickets_sold), 2);
+    assert.equal(Number(ev1Summary.cancelled_bookings), 1);
+    assert.equal(Number(ev1Summary.refunded_amount), 999);
 
     // 2. Demo Admin login & RBAC check
     const adminLogin = await request(baseUrl, '/api/auth/login', {
@@ -162,12 +165,14 @@ async function runTests() {
   } finally {
     await new Promise((resolve) => server.close(resolve));
     await db.closeDatabase();
-    for (const suffix of ['', '-wal', '-shm']) {
-      const f = `${testDbPath}${suffix}`;
-      if (fs.existsSync(f)) {
-        try {
-          fs.unlinkSync(f);
-        } catch (_) {}
+    if (!isMysqlTest) {
+      for (const suffix of ['', '-wal', '-shm']) {
+        const f = `${testDbPath}${suffix}`;
+        if (fs.existsSync(f)) {
+          try {
+            fs.unlinkSync(f);
+          } catch (_) {}
+        }
       }
     }
   }

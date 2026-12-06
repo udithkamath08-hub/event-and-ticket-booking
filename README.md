@@ -23,27 +23,32 @@ Open **http://localhost:3000** in your browser.
 
 ---
 
-## 2. Running Against MySQL 8.0+ (Optional)
+## 2. Running Against MySQL 8.0+
 
 The standalone [`schema.sql`](./schema.sql) file is written for **MySQL 8.0+** and contains every `CREATE TABLE`, `CHECK`, `UNIQUE`, `ON DELETE CASCADE`, `TRIGGER`, `VIEW`, `STORED PROCEDURE`, and seed `INSERT`.
 
-1. Load the standalone schema into MySQL:
-   ```bash
-   mysql -u root -p < schema.sql
-   ```
-2. Copy `.env.example` to `.env` and switch to MySQL mode:
-   ```env
-   DB_CLIENT=mysql
-   MYSQL_HOST=localhost
-   MYSQL_PORT=3306
-   MYSQL_USER=root
-   MYSQL_PASSWORD=your_password
-   MYSQL_DATABASE=event_booking_db
-   ```
-3. Start the server:
-   ```bash
-   npm start
-   ```
+### Option A: Docker Compose (App + MySQL 8.0 Together)
+```bash
+docker compose up --build
+```
+This automatically starts **MySQL 8.0** pre-loaded with `schema.sql` and starts the Node.js server connected to MySQL on **http://localhost:3000**.
+
+### Option B: Local or Cloud MySQL (Railway, Aiven, RDS, etc.)
+If you point the app to an empty MySQL database (`MYSQL_URL` or `DB_CLIENT=mysql`), `src/db/init.js` automatically creates all 7 tables, triggers, `event_revenue_summary` view, and demo seed data on first startup. (Or load [`schema.sql`](./schema.sql) manually with `mysql -u root -p < schema.sql` to also include the stored procedures.)
+
+Copy `.env.example` to `.env` and configure:
+```env
+DB_CLIENT=mysql
+MYSQL_HOST=localhost
+MYSQL_PORT=3306
+MYSQL_USER=root
+MYSQL_PASSWORD=your_password
+MYSQL_DATABASE=event_booking_db
+```
+Then run:
+```bash
+npm start
+```
 
 ---
 
@@ -149,8 +154,12 @@ git push -u origin main
    - Render automatically detects [`render.yaml`](./render.yaml), builds the [`Dockerfile`](./Dockerfile) (`node:24-alpine`), sets `JWT_SECRET`, and verifies health at `/api/health`.
    - *(Optional)* Attach a persistent disk mounted at `/app/data` or configure `DB_CLIENT=mysql` with a managed MySQL instance (`MYSQL_URL` + `MYSQL_SSL=true`).
 
-2. **Docker (Any Container Host / Fly.io / Railway)**
+2. **Docker / Docker Compose (App + MySQL 8.0)**
    ```bash
+   # Full stack with MySQL 8.0 container
+   docker compose up --build
+
+   # Or standalone app container (SQLite)
    docker build -t eventpulse .
    docker run -p 3000:3000 -e JWT_SECRET="your-secret" -v eventpulse_data:/app/data eventpulse
    ```

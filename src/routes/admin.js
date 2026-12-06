@@ -6,6 +6,15 @@ const router = express.Router();
 
 router.use(requireAuth, requireRole('ADMIN'));
 
+function isDuplicateError(err) {
+  return err?.code === 'ER_DUP_ENTRY' || String(err?.message || '').toLowerCase().includes('unique');
+}
+
+function normalizeDateTime(raw) {
+  const cleaned = String(raw || '').trim().replace('T', ' ');
+  return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(cleaned) ? `${cleaned}:00` : cleaned;
+}
+
 const ALLOWED_CATEGORIES = ['Concert', 'Workshop', 'Tech Fest', 'Sports', 'Conference', 'Cultural'];
 const ALLOWED_THEMES = ['indigo', 'rose', 'emerald', 'amber', 'cyan', 'violet'];
 
@@ -63,7 +72,7 @@ router.post('/venues', async (req, res) => {
     const venue = await db.queryOne('SELECT * FROM venues WHERE venue_id = ?', [result.insertId]);
     return res.status(201).json({ venue });
   } catch (err) {
-    if (String(err.message).toLowerCase().includes('unique')) {
+    if (isDuplicateError(err)) {
       return res.status(409).json({ error: 'A venue with this name already exists in that city.' });
     }
     console.error('Create venue error:', err);
@@ -77,7 +86,7 @@ router.post('/events', async (req, res) => {
     const description = String(req.body.description || '').trim();
     const category = String(req.body.category || '').trim();
     const venueId = Number(req.body.venueId);
-    const eventDate = String(req.body.eventDate || '').trim().replace('T', ' ');
+    const eventDate = normalizeDateTime(req.body.eventDate);
     const bannerTheme = ALLOWED_THEMES.includes(req.body.bannerTheme) ? req.body.bannerTheme : 'indigo';
     const tiers = Array.isArray(req.body.tiers) ? req.body.tiers : [];
 
@@ -128,7 +137,7 @@ router.post('/events', async (req, res) => {
     if (err.statusCode) {
       return res.status(err.statusCode).json({ error: err.message });
     }
-    if (String(err.message).toLowerCase().includes('unique')) {
+    if (isDuplicateError(err)) {
       return res.status(409).json({ error: 'Duplicate ticket tier name within the same event.' });
     }
     console.error('Create event error:', err);
@@ -143,7 +152,7 @@ router.put('/events/:id', async (req, res) => {
     const description = String(req.body.description || '').trim();
     const category = String(req.body.category || '').trim();
     const venueId = Number(req.body.venueId);
-    const eventDate = String(req.body.eventDate || '').trim().replace('T', ' ');
+    const eventDate = normalizeDateTime(req.body.eventDate);
     const bannerTheme = ALLOWED_THEMES.includes(req.body.bannerTheme) ? req.body.bannerTheme : 'indigo';
     const status = ['UPCOMING', 'ONGOING', 'COMPLETED', 'CANCELLED'].includes(req.body.status)
       ? req.body.status
